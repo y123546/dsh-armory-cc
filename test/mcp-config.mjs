@@ -15,6 +15,7 @@ import {
   duplicateServerNames,
   readManagedMcpServers,
   setManagedMcpDisabled,
+  setExternalMcpDisabled,
   updateManagedMcpPatch,
 } from "../lib/mcp-config.js";
 import { resetWin32LaunchContext, setWin32LaunchContext } from "../lib/win32-stdio.js";
@@ -474,6 +475,46 @@ console.log("\n── 15. 外机归一形态被重指/还原时，必须写进 w
   ok("反向自测：免检上下文下既不重指也不报（旧缺陷的复现形态）",
     legacy.servers[0].command === foreign.demo.command && legacy.warnings.length === 0, JSON.stringify(legacy.warnings));
   setWin32LaunchContext({ applicable: false, platform: "test", node: null, cacheDir: null });
+}
+
+// ── 外部 MCP 的启停：按 id 往本 profile 写覆盖 ────────────────────────────────
+// home patch（F:/dsh-home/cordis.patch.yml）与插件自带 bundle 里的 MCP 条目不在本
+// profile 的 patch 里，以前只能只读展示。这条路要保证三件事：写出的是**同 id 覆盖**
+// （不产生第二份实例）、重复禁用不堆行、启用后回到原样（不留 `- id: x` 空壳）。
+{
+  const externalPatch = [
+    "# 用户注释要保留",
+    "- insert:",
+    "    - id: mcp-rea",
+    "      name: '@deepseek-ai/dsh-mcp-client'",
+    "      config:",
+    "        serverName: rea",
+    "        transport: stdio",
+    "",
+  ].join("\n");
+
+  const disabledPatch = setExternalMcpDisabled(externalPatch, "mcp-rea", true);
+  ok("外部禁用：追加一条同 id 的 disabled 覆盖", /\n- id: mcp-rea\n\s+disabled: true\n?$/.test(disabledPatch), JSON.stringify(disabledPatch.slice(-40)));
+  ok("外部禁用：原 insert 条目一字不动（不搬家、不改写）", disabledPatch.includes("- insert:\n    - id: mcp-rea\n      name: '@deepseek-ai/dsh-mcp-client'"));
+  ok("外部禁用：用户注释保留", disabledPatch.includes("# 用户注释要保留"));
+  ok("外部禁用：覆盖项不带 name，不会被当成第二个 MCP 读出来",
+    readManagedMcpServers(disabledPatch).servers.length === 1,
+    `servers=${readManagedMcpServers(disabledPatch).servers.map((s) => s.name).join(",")}`);
+
+  const twice = setExternalMcpDisabled(disabledPatch, "mcp-rea", true);
+  ok("外部禁用幂等：再禁一次不追加第二行覆盖", (twice.match(/id: mcp-rea/g) || []).length === 2, `id 出现 ${(twice.match(/id: mcp-rea/g) || []).length} 次`);
+
+  const back = setExternalMcpDisabled(disabledPatch, "mcp-rea", false);
+  ok("外部启用：删掉覆盖后回到原文件（不留空壳 `- id:` 行）", back.trim() === externalPatch.trim(), JSON.stringify(back.slice(-40)));
+  ok("外部启用：本来没有覆盖时不动文件（返回同一字符串）",
+    setExternalMcpDisabled(externalPatch, "mcp-rea", false) === externalPatch);
+
+  // 用户自己手写过带别的字段的覆盖项：只能删 disabled，别把他的手写内容一起删掉。
+  const custom = externalPatch + "- id: mcp-rea\n  disabled: true\n  note: mine\n";
+  const kept = setExternalMcpDisabled(custom, "mcp-rea", false);
+  ok("外部启用：保留用户写在同一条覆盖里的其它字段", kept.includes("note: mine") && !/disabled: true/.test(kept), JSON.stringify(kept.slice(-40)));
+
+  throws("外部启停：没有 entry id 就明确报错（而不是写坏 patch）", () => setExternalMcpDisabled(externalPatch, "", true), /entry id/);
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
