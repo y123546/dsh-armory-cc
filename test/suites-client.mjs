@@ -124,12 +124,13 @@ section("2. cloneSuiteRow · 工作副本归一");
 	const { api } = runHelpers();
 	const origin = { id: "s1", name: "n", desc: "d", members: ["a", "b"], createdAt: 5, updatedAt: 6 };
 	const copy = api.cloneSuiteRow(origin);
-	ok("字段逐项拷贝且形状确定", JSON.stringify(copy) === JSON.stringify({ id: "s1", name: "n", desc: "d", members: ["a", "b"], createdAt: 5, updatedAt: 6 }));
+	// 组合套件新增 mcps / state 两个字段：形状断言同步到新契约（state 缺省回落 default）。
+	ok("字段逐项拷贝且形状确定", JSON.stringify(copy) === JSON.stringify({ id: "s1", name: "n", desc: "d", members: ["a", "b"], mcps: [], state: "default", createdAt: 5, updatedAt: 6 }), JSON.stringify(copy));
 	ok("members 是新数组（弹窗里增删成员不会污染看板持有的那份）", copy.members !== origin.members);
 	copy.members.push("c");
 	ok("改副本不影响原件", origin.members.length === 2);
 	ok("畸形输入不抛：undefined → 全零值行", JSON.stringify(api.cloneSuiteRow(undefined))
-		=== JSON.stringify({ id: "", name: "", desc: "", members: [], createdAt: 0, updatedAt: 0 }));
+		=== JSON.stringify({ id: "", name: "", desc: "", members: [], mcps: [], state: "default", createdAt: 0, updatedAt: 0 }), JSON.stringify(api.cloneSuiteRow(undefined)));
 	ok("非字符串成员被拉成字符串（手改文件写进数字也不炸渲染）",
 		JSON.stringify(api.cloneSuiteRow({ id: "x", name: 1, members: [2, null] }).members) === '["2","null"]');
 	ok("时间戳非数字 → 0（不会把 NaN 带进 payload）",
