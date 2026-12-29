@@ -80,7 +80,14 @@ ok("remove absent = null", removeExpertPreset(rm1, "senior-developer") === null)
 // CI/他人环境没有这个文件：存在才跑，缺了只记 SKIP（写链本身已有合成 patch 段覆盖）。
 const profilePatchPath = join(homedir(), ".dsh", "profiles", "desktop", "cordis.patch.yml");
 const hasRealPatch = await readFile(profilePatchPath, "utf8").then(() => true, () => false);
-if (hasRealPatch) {
+// 本段的断言前提是「真实 patch 里有 WorkBuddy 的 llm 行与 !!js 行」（作者机器的形态）。
+// 别人的机器可能有这个文件却没这些行（本例：profile 里根本没有 workbuddy-xdpool），
+// 这时按前提不成立 SKIP —— 写链本身已有上面的合成 patch 段覆盖，不必依赖真机数据。
+const realPatchProbe = hasRealPatch ? await readFile(profilePatchPath, "utf8") : "";
+const hasWorkbuddyRows = realPatchProbe.includes("llm-workbuddy-xdpool") && realPatchProbe.includes("process.platform");
+if (hasRealPatch && !hasWorkbuddyRows) {
+  console.log("SKIP  真实 profile patch 写链（本机 patch 里没有 WorkBuddy 的 !!js 行）");
+} else if (hasRealPatch) {
 const realPatch = await readFile(profilePatchPath, "utf8");
 const w3 = writeExpertPreset(realPatch, spec);
 ok("real patch insert keeps !!js rows", w3.content.includes("process.platform") && w3.content.includes("llm-workbuddy-xdpool"));

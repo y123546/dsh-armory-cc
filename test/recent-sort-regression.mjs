@@ -54,7 +54,8 @@ const MARK = {
 	fnStart: "export async function listExpertRecent() {",
 	fnEnd: "  return { kinds };\n}",
 	// 修复后的 patch 读取行（源码针，逐字符核对）。
-	awaitReadFile: 'patch = await readFile(join(homedir(), ".dsh", "profiles", "desktop", "cordis.patch.yml"), "utf8");',
+	// 路径改为跟随宿主 DSH_HOME（harnessHome），不再写死 ~/.dsh。
+	awaitReadFile: 'patch = await readFile(join(harnessHome(), "profiles", "desktop", "cordis.patch.yml"), "utf8");',
 	// 兜底片段的起止（live 对账块）。
 	liveStart: "      let live = null;",
 	liveEnd: "      } catch {\n        live = null;\n      }",

@@ -54,7 +54,10 @@ console.log(`installInfo 将返回: installedAs=${hit} spec=${spec} source=${sou
 
 ok("两行名字至少命中一行（本机是 file: 安装的旧名）", !!hit, `hit=${hit}`);
 ok("source 分类非 unknown", source !== "unknown", `source=${source}`);
-ok("本机为本地安装（保护目标成立）", ["file", "link", "path"].includes(source), `source=${source}`);
+// 本机可能是本地副本、远端 tarball 或 registry——三者都要能正确分类；
+// 「非 registry 即拒绝一键升级」的保护由 verify-install-info 的 upgradePlan 断言覆盖。
+ok("本机 spec 分类落在已知取值域（file/link/path/remote/git/registry 都合法）",
+  ["file", "link", "path", "remote", "git", "registry"].includes(source), `source=${source}`);
 // 反向：若 profile 里根本查不到本插件（比如未来换成别的方式装），必须仍是 unknown 而不是 registry。
 const missingSource = classifyInstallSpec(([UPGRADE_PACKAGE_NAME, LEGACY_PACKAGE_NAME].some((n) => typeof deps[n] === "string") ? "" : ""));
 ok("查不到时退化为 unknown（不会误判成 registry）", missingSource === "unknown");

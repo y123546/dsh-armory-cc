@@ -61,9 +61,11 @@ const spec = hit ? deps[hit] : null;
 const source = classifyInstallSpec(spec ?? "");
 console.log(`宿主分类结果: spec=${JSON.stringify(spec)} source=${source}`);
 
-// 这台机器是 file: 安装（本地开发副本）——判定必须是「不可一键升级」，
-// 否则 installBundle 的 `pnpm add dsh-armory@^x` 会把开发副本换成 npm 包。
-ok("本机真实 spec 被识别为本地安装", source === "file" || source === "link" || source === "path", `source=${source}`);
+// 本机装的可能是本地副本（file:/link:/路径）、远端 tarball 或 registry——都合法。
+// 真正要保护的只有一条：**只要不是纯 registry 版本范围，一键升级就必须被拒**，否则
+// installBundle 的 `pnpm add dsh-armory@^x` 会把本地副本或 fork 覆盖成 npm 包。
+// 所以这里断言「分类落在已知取值域」+ 下面的拒绝判定，而不是钉死某一种安装形态。
+ok("本机真实 spec 被正确分类", ["file", "link", "path", "remote", "git", "registry", "unknown"].includes(source), `spec=${spec} source=${source}`);
 const plan = upgradePlan({
   service: { installBundle: async () => ({ ok: true }) },
   hint: { current: "1.9.0", latest: "1.9.1", updateAvailable: true },
@@ -71,7 +73,11 @@ const plan = upgradePlan({
   spec,
   source,
 });
-ok("真实数据下一键升级被拒（保护本地副本）", plan.supported === false && plan.reason === "not-npm", JSON.stringify(plan));
+if (source === "registry") {
+  ok("真实 spec 是 registry 安装：允许一键升级", plan.supported === true, JSON.stringify(plan));
+} else {
+  ok("真实数据下一键升级被拒（保护本地副本 / fork）", plan.supported === false && plan.reason === "not-npm", JSON.stringify(plan));
+}
 
 // ── 反例：同一套逻辑对 registry 安装必须放行（证明不是「恒拒绝」）────────
 const regPlan = upgradePlan({

@@ -245,6 +245,9 @@ ok("投影：响应里没有数字 → null（不是 0）",
   // 上层 `downloads > 0` 之外再无保护 —— 第 4 节那两条断言必须为此变红。
   const brokenPath = join(root, "broken-npm-downloads.mjs");
   await writeFile(brokenPath, source.replace("if (data.downloads === null) {", "if (false) {"));
+  // 改坏副本要单独 import，它自己的相对依赖（dsh-roots.js）也得在临时目录里，
+  // 否则报 ERR_MODULE_NOT_FOUND，把「反向断言是否变红」这件事测成加载失败。
+  await writeFile(join(root, "dsh-roots.js"), await readFile(new URL("../lib/dsh-roots.js", import.meta.url), "utf8"));
   const broken = await import(pathToFileURL(brokenPath).href);
   const out = await broken.wbNpmDownloads({ packages: ["quiet"] }, { ...FAST, rootDir: join(root, "b1"), fetchImpl: fakeFetch({ quiet: { status: 200, body: { downloads: null } } }).impl });
   ok("反向：坏实现把「无数字」报成成功 → 第 4 节断言确实会失败",
