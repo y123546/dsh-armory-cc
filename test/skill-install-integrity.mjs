@@ -110,6 +110,10 @@ ok("技能工具条：排序 select 与「只看已安装」不再 disabled（�
 const home = await mkdtemp(join(tmpdir(), "armory-integrity-"));
 process.env.HOME = home;
 process.env.USERPROFILE = home;
+// 技能根现在跟随宿主的 DSH_HOME / DSH_AGENTS_HOME（默认 ~/.dsh 与 ~/.agents）。跑测试的机器
+// 往往已经设了这两个变量（本机就是 F:\dsh-home），不隔离的话安装会写到真实目录去。
+process.env.DSH_HOME = join(home, ".dsh");
+process.env.DSH_AGENTS_HOME = join(home, ".agents");
 const { wbSkillFiles, wbSkillInstall, wbSkillInstalled, wbSkillUninstall } = await import(new URL("../lib/wb-market.js", import.meta.url).href);
 const { skillInstallInfo, frontmatterName } = await import(new URL("../lib/skill-dir-times.js", import.meta.url).href);
 
@@ -166,7 +170,8 @@ if (listing) {
   const results = await Promise.allSettled([wbSkillInstall(payload), wbSkillInstall(payload)]);
   ok("真跑：并发两次安装都报成功（串行化后不再互毁）", results.every((r) => r.status === "fulfilled"),
     results.map((r) => r.status).join(","));
-  const dir = join(home, ".agents", "skills", "indiv-guipi__find-skills");
+  // 全局安装落在 DSH 主技能目录（$DSH_HOME/skills），不是 agents 根。
+  const dir = join(home, ".dsh", "skills", "indiv-guipi__find-skills");
   let inner = [];
   try { inner = await readdir(dir); } catch { /* 下面判空即失败 */ }
   ok("真跑：落盘目录含 SKILL.md（残包即假安装）", inner.includes("SKILL.md"), `inner=${inner.join("|")}`);

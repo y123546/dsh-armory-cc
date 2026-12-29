@@ -30,15 +30,18 @@ const ok = (name, condition, extra = "") => {
 // ── 1. 服务端：三口都认 cwd ──────────────────────────────────────────────
 // 全局根不再写死 ~/.agents/skills：必须跟随宿主的 agents 技能根（DSH_AGENTS_HOME），
 // 否则用户把 DSH 装到别的盘之后，装下去的位置和宿主真正扫的位置对不上。
-ok("服务端：wbSkillInstall cwd 分支（<cwd>/.agents/skills，全局走 agentsSkillsDir）",
-  /const root = skillsRoot \|\| \(cwd \? join\(cwd, "\.agents", "skills"\) : agentsSkillsDir\(\)\);/.test(wbMarket)
+ok("服务端：wbSkillInstall cwd 分支（<cwd>/.agents/skills，全局走 DSH 主技能目录 dshSkillsDir）",
+  /const root = skillsRoot \|\| \(cwd \? join\(cwd, "\.agents", "skills"\) : dshSkillsDir\(\)\);/.test(wbMarket)
   && !/join\(homedir\(\), "\.agents", "skills"\)/.test(wbMarket));
 ok("服务端：wbSkillUninstall 同套作用域语义（只删该作用域的安装）",
-  /const root = cwd \? join\(cwd, "\.agents", "skills"\) : agentsSkillsDir\(\);/.test(wbMarket));
+  /const root = cwd \? join\(cwd, "\.agents", "skills"\) : dshSkillsDir\(\);/.test(wbMarket)
+  // v2.5.23 之前装到 agents 根的技能必须仍然卸得掉（否则升级后「装得下、卸不掉」）。
+  && /const legacy = join\(agentsSkillsDir\(\), targetName\);/.test(wbMarket));
 ok("服务端：wbSkillInstalled 接受 cwds 并按根去重",
   /Array\.isArray\(payload\?\.cwds\)/.test(wbMarket) && /roots\.some\(\(entry\) => entry\.root === root\)/.test(wbMarket));
 ok("服务端：installed 行自带 scope（'global' 或工作区路径）",
-  /const roots = \[\{ scope: "global", root: agentsSkillsDir\(\) \}\];/.test(wbMarket)
+  /const roots = globalRoots\.map\(\(root\) => \(\{ scope: "global", root \}\)\);/.test(wbMarket)
+  && /for \(const root of \[dshSkillsDir\(\), agentsSkillsDir\(\)\]\)/.test(wbMarket)
   && /rows\.push\(\{[\s\S]{0,200}scope,\n/.test(wbMarket));
 // 卸载报错文案要如实说出「可能装在另一个作用域」：项目装的技能在全局口径下卸载，
 // 旧文案「可能已卸载或由其它工具安装」会让人白找。
