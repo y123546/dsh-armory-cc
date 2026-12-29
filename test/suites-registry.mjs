@@ -322,5 +322,22 @@ async function expectThrow(name, run) {
   await rm(rootC, { recursive: true, force: true });
 }
 
+// ── 组合套件：只有 MCP、没有技能也算有效（读侧不能把它过滤掉）──────────────
+// 曾经的坑：读侧过滤条件是 `suite.members.length`，于是「只挂 MCP」的套件写得进、
+// 读不出来——面板上表现为「保存成功但列表是空的」。
+{
+  const root = await mkdtemp(join(tmpdir(), "armory-suite-mcponly-"));
+  const mcpOnly = [{ name: "只挂 MCP", desc: "", members: [], mcps: ["fastsh", "rea"], state: "onDemand" }];
+  const saved = await saveSuites(mcpOnly, { rootDir: root });
+  ok("组合套件：只有 MCP 也允许保存", saved.suites.length === 1 && saved.suites[0].mcps.length === 2);
+  const read = await readSuites({ rootDir: root });
+  ok("组合套件：只有 MCP 的套件读得回来（读侧过滤不能只看 members）",
+    read.suites.length === 1 && read.suites[0].name === "只挂 MCP", JSON.stringify(read.suites.map((s) => s.name)));
+  ok("组合套件：state 原样保留", read.suites[0].state === "onDemand", read.suites[0].state);
+  ok("组合套件：技能与 MCP 都空的套件仍然被写侧拒绝",
+    await (async () => { try { await saveSuites([{ name: "空套件", members: [], mcps: [] }], { rootDir: root }); return false; } catch { return true; } })());
+  await rm(root, { recursive: true, force: true });
+}
+
 console.log(`\n${failures === 0 ? "SUITES-REGISTRY PASS" : `${failures} CHECK(S) FAILED`}`);
 process.exitCode = failures === 0 ? 0 : 1;
