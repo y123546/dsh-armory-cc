@@ -28,19 +28,45 @@ const ok = (name, condition, extra = "") => {
 };
 
 // ── 1. 服务端：三口都认 cwd ──────────────────────────────────────────────
-ok("服务端：wbSkillInstall cwd 分支（<cwd>/.agents/skills）",
-  /const root = skillsRoot \|\| \(cwd \? join\(cwd, "\.agents", "skills"\) : join\(homedir\(\), "\.agents", "skills"\)\);/.test(wbMarket));
+// 全局根不再写死 ~/.agents/skills：必须跟随宿主的 agents 技能根（DSH_AGENTS_HOME），
+// 否则用户把 DSH 装到别的盘之后，装下去的位置和宿主真正扫的位置对不上。
+ok("服务端：wbSkillInstall cwd 分支（<cwd>/.agents/skills，全局走 agentsSkillsDir）",
+  /const root = skillsRoot \|\| \(cwd \? join\(cwd, "\.agents", "skills"\) : agentsSkillsDir\(\)\);/.test(wbMarket)
+  && !/join\(homedir\(\), "\.agents", "skills"\)/.test(wbMarket));
 ok("服务端：wbSkillUninstall 同套作用域语义（只删该作用域的安装）",
-  /const root = cwd \? join\(cwd, "\.agents", "skills"\) : join\(homedir\(\), "\.agents", "skills"\);/.test(wbMarket));
+  /const root = cwd \? join\(cwd, "\.agents", "skills"\) : agentsSkillsDir\(\);/.test(wbMarket));
 ok("服务端：wbSkillInstalled 接受 cwds 并按根去重",
   /Array\.isArray\(payload\?\.cwds\)/.test(wbMarket) && /roots\.some\(\(entry\) => entry\.root === root\)/.test(wbMarket));
 ok("服务端：installed 行自带 scope（'global' 或工作区路径）",
-  /const roots = \[\{ scope: "global", root: join\(homedir\(\), "\.agents", "skills"\) \}\];/.test(wbMarket)
+  /const roots = \[\{ scope: "global", root: agentsSkillsDir\(\) \}\];/.test(wbMarket)
   && /rows\.push\(\{[\s\S]{0,200}scope,\n/.test(wbMarket));
 // 卸载报错文案要如实说出「可能装在另一个作用域」：项目装的技能在全局口径下卸载，
 // 旧文案「可能已卸载或由其它工具安装」会让人白找。
 ok("服务端：卸载未命中提示包含另一作用域的可能",
   /本机没有这个市场技能的安装记录（可能已卸载、装在另一个作用域，或由其它工具安装）/.test(wbMarket));
+
+// ── 1b. 用户级技能根跟随宿主环境变量（DSH_AGENTS_HOME / DSH_HOME）──────────
+// 这三条是行为断言（不是源码文本）：宿主把 DSH_HOME 挪到别的盘、或把共享 agent
+// 配置根指到别处时，本插件的安装/卸载/看板必须跟着一起挪，否则「装下去的地方」
+// 和「宿主真正扫的地方」会分叉，表现为「明明装了却看不到」。
+{
+  const { agentsSkillsDir, dshSkillsDir, userSkillRoots } = await import("../lib/dsh-roots.js");
+  ok("根：DSH_AGENTS_HOME 生效 → <它>/skills",
+    agentsSkillsDir({ env: { DSH_AGENTS_HOME: "F:\\dsh-home" } }) === "F:\\dsh-home\\skills",
+    agentsSkillsDir({ env: { DSH_AGENTS_HOME: "F:\\dsh-home" } }));
+  ok("根：显式 home 优先于环境变量（测试用 mkdtemp 不会被本机 DSH_HOME 顶掉）",
+    agentsSkillsDir({ home: "T:\\tmp", env: { DSH_AGENTS_HOME: "F:\\x", DSH_HOME: "F:\\y" } }) === "T:\\tmp\\.agents\\skills",
+    agentsSkillsDir({ home: "T:\\tmp", env: { DSH_AGENTS_HOME: "F:\\x", DSH_HOME: "F:\\y" } }));
+  ok("根：没有环境变量时回落家目录 ~/.agents/skills",
+    agentsSkillsDir({ env: {} }).replace(/\\/g, "/").endsWith("/.agents/skills"),
+    agentsSkillsDir({ env: {} }));
+  ok("根：DSH_HOME 生效 → <它>/skills（user-dsh 源）",
+    dshSkillsDir({ env: { DSH_HOME: "F:\\dsh-home" } }) === "F:\\dsh-home\\skills",
+    dshSkillsDir({ env: { DSH_HOME: "F:\\dsh-home" } }));
+  ok("根：两个根重合时去重（只扫一遍）",
+    userSkillRoots({ env: { DSH_AGENTS_HOME: "F:\\dsh-home", DSH_HOME: "F:\\dsh-home" } }).length === 1,
+    JSON.stringify(userSkillRoots({ env: { DSH_AGENTS_HOME: "F:\\dsh-home", DSH_HOME: "F:\\dsh-home" } })));
+}
 
 // ── 2. 宿主：cwd 白名单 + 项目作用域跳过注册表核对 ────────────────────────
 ok("宿主：wbSkillInstall 校验 cwd 必须是已注册工作区",
