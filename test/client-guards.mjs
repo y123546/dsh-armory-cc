@@ -255,7 +255,7 @@ ok("Low 反向：改回真值守卫后断言必须判红",
 const hiddenGlobal = between(client, "const projectQuickHiddenGlobal = (view) =>", "const projectQuickCount =", "projectQuickHiddenGlobal");
 ok("M 屏蔽清单取自 getWorkspaceView.exclude", /view\?\.exclude/.test(hiddenGlobal));
 ok("M 屏蔽清单写进 project 状态", /hidden: viewOk \? projectQuickHiddenGlobal\(viewRes\) : \[\]/.test(client));
-const countBranch = between(client, "const kindCount = isProject", "// 项目段的两组渲染", "kindCount");
+const countBranch = between(client, "const kindCount = isProject", "// 项目段的渲染", "kindCount");
 ok("M MCP 计数在有屏蔽时报「可见/总数」",
   /mcpBlockedCount > 0/.test(countBranch) && /skillRows\.length - mcpBlockedCount\) \+ '\/' \+ skillRows\.length/.test(countBranch));
 ok("M 被屏蔽行不可点（aria-disabled + 提前 return）",
