@@ -1,9 +1,9 @@
-// 会话级套件：数据层 + deny 计算的离线断言。
+// 会话级套件：数据层的离线断言。
 //
 //   1. session-suites.js：会话 → 套件集合的读写、上限、损坏回落；
-//   2. suite-restrict.js：deny 清单的归属规则（唯一归属、前缀不误伤）。
 //
-// 这两个模块刻意不依赖宿主（一个只依赖 fs/dsh-roots，一个是纯函数），所以能在仓库里直接跑。
+// 语义提醒：勾选套件是**纯加法**（只启用套件成员，绝不禁用/屏蔽别的 MCP），所以这里不测任何
+// deny 清单——曾经的 suite-restrict.js 已删除。
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,7 +17,6 @@ import {
   setSessionSuites,
   setSessionSuiteWithRestore,
 } from "../lib/session-suites.js";
-import { computeSuiteDeny } from "../lib/suite-restrict.js";
 
 let failures = 0;
 const ok = (label, pass, extra) => {
@@ -77,46 +76,6 @@ section("1. session-suites 数据层");
   ok("落盘是带缩进的 JSON", raw.includes("\n  \""), raw.slice(0, 24).replace(/\n/g, "\\n"));
 
   await rm(root, { recursive: true, force: true });
-}
-
-// ── 2. deny 计算 ─────────────────────────────────────────────────────────
-section("2. 套件 deny 计算");
-{
-  const servers = ["rea", "fastsh", "safe-anything"];
-  const tools = [
-    "mcp__rea__decompile",
-    "mcp__rea__strings",
-    "mcp__fastsh__run",
-    "mcp__safe-anything__scan",
-    "read",        // 非 MCP 工具：不该被 deny
-    "bash",
-  ];
-
-  ok("勾了 rea ⇒ 只放行 rea，其余 MCP 工具全 deny",
-    JSON.stringify(computeSuiteDeny(tools, servers, ["rea"]))
-      === JSON.stringify(["mcp__fastsh__run", "mcp__safe-anything__scan"]),
-    JSON.stringify(computeSuiteDeny(tools, servers, ["rea"])));
-
-  ok("非 MCP 工具永远不进 deny（否则会把内置工具一起挡掉）",
-    computeSuiteDeny(tools, servers, ["rea"]).every((name) => name.startsWith("mcp__")));
-
-  ok("放行全部 ⇒ deny 为空", computeSuiteDeny(tools, servers, servers).length === 0);
-
-  ok("放行集合为空 ⇒ 所有 MCP 工具都 deny",
-    computeSuiteDeny(tools, servers, []).length === 4);
-
-  // serverName 含 `__`：`mcp__a__b__tool` 同时匹配 "a" 和 "a__b"，必须判成双归属 → 不 deny
-  ok("serverName 含 __ 时双归属不误伤",
-    computeSuiteDeny(["mcp__a__b__tool"], ["a", "a__b"], []).length === 0);
-
-  // 只匹配到唯一归属时照常 deny
-  ok("唯一归属照常 deny",
-    JSON.stringify(computeSuiteDeny(["mcp__a__b__tool"], ["a__b"], [])) === '["mcp__a__b__tool"]');
-
-  ok("重复的 serverName 去重后不影响判定",
-    computeSuiteDeny(["mcp__rea__x"], ["rea", "rea"], ["rea"]).length === 0);
-
-  ok("入参不是数组也不抛", computeSuiteDeny(undefined, undefined, undefined).length === 0);
 }
 
 console.log(`\n${failures === 0 ? "SESSION-SUITES PASS" : `${failures} CHECK(S) FAILED`}`);
